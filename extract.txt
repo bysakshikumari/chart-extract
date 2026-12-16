@@ -1,0 +1,64 @@
+Reproducible Chart Revenue Extraction Instructions & Script
+===========================================================
+
+1. Overview
+-----------
+The Revenue Observatory chart renders an interactive line chart with date
+selector buttons (D01 through D12) below the SVG. Clicking or hovering each
+date point/button updates the readout showing the exact whole-dollar USD
+revenue value (e.g., "D04 · USD 32770") and displays the Assignment ID on
+the page.
+
+2. Agent / Manual Reproduction Steps
+----------------------------------
+1. Open the authenticated chart page in a headless or headed Chromium browser
+   (do not store or commit the signed URL, tokens, or student email).
+2. Read the Assignment ID text matching `Assignment ID: <id>` from the page.
+3. For each date button from `D01` to `D12`:
+   a. Click the button with exact label `D01`..`D12`.
+   b. Read the displayed whole-dollar integer value from the readout element.
+   c. Store the integer under the uppercase key `"D01"`..`"D12"`.
+4. Write `{"assignment": "<id>", "values": {...}}` to `report.json`.
+5. Commit `report.json`, `README.md`, and `extract.txt` together and push to
+   a public GitHub repository, then submit the commit-pinned permalink to
+   `report.json`.
+
+3. Reference Playwright Script (Python)
+---------------------------------------
+```python
+import json
+import os
+import re
+from playwright.sync_api import sync_playwright
+
+CHART_URL = os.environ["CHART_URL"]  # Supply signed chart URL via env var
+
+with sync_playwright() as p:
+    browser = p.chromium.launch(headless=True)
+    page = browser.new_page()
+    page.goto(CHART_URL, wait_until="networkidle")
+
+    body_text = page.inner_text("body")
+    m = re.search(r"Assignment ID:\s*([a-f0-9]+)", body_text, re.I)
+    if not m:
+        raise RuntimeError("Assignment ID not found on page")
+    assignment_id = m.group(1)
+
+    values = {}
+    for i in range(1, 13):
+        code = f"D{i:02d}"
+        page.get_by_role("button", name=code, exact=True).click()
+        page.wait_for_timeout(150)
+        text = page.inner_text("body")
+        val_match = re.search(rf"{code}\s*[·•\-]\s*USD\s*([0-9,]+)", text)
+        if not val_match:
+            raise RuntimeError(f"Value not found for {code}")
+        values[code] = int(val_match.group(1).replace(",", ""))
+
+    browser.close()
+
+report = {"assignment": assignment_id, "values": values}
+with open("report.json", "w", encoding="utf-8") as f:
+    json.dump(report, f, indent=2)
+    f.write("\n")
+```
