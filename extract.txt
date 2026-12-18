@@ -3,21 +3,22 @@ Reproducible Chart Revenue Extraction Instructions & Script
 
 1. Overview
 -----------
-The Revenue Observatory chart renders an interactive line chart with date
-selector buttons (D01 through D12) below the SVG. Clicking or hovering each
-date point/button updates the readout showing the exact whole-dollar USD
-revenue value (e.g., "D04 · USD 32770") and displays the Assignment ID on
-the page.
+The Revenue Observatory chart renders an interactive bar/line chart with a
+Week selector dropdown ("Week 1", "Week 2") and date selector buttons (D01–D06
+for Week 1, D07–D12 for Week 2). Clicking a bar or date button updates the
+readout showing the exact whole-dollar USD revenue value, and the page
+displays the Assignment ID.
 
 2. Agent / Manual Reproduction Steps
 ----------------------------------
 1. Open the authenticated chart page in a headless or headed Chromium browser
    (do not store or commit the signed URL, tokens, or student email).
 2. Read the Assignment ID text matching `Assignment ID: <id>` from the page.
-3. For each date button from `D01` to `D12`:
-   a. Click the button with exact label `D01`..`D12`.
-   b. Read the displayed whole-dollar integer value from the readout element.
-   c. Store the integer under the uppercase key `"D01"`..`"D12"`.
+3. For each week in the Week selector ("Week 1", "Week 2"):
+   a. Select the week in the dropdown.
+   b. Click each visible date button (`D01`..`D06` in Week 1, `D07`..`D12` in Week 2).
+   c. Read the displayed whole-dollar integer value from the readout element.
+   d. Store the integer under the uppercase key `"D01"`..`"D12"`.
 4. Write `{"assignment": "<id>", "values": {...}}` to `report.json`.
 5. Commit `report.json`, `README.md`, and `extract.txt` together and push to
    a public GitHub repository, then submit the commit-pinned permalink to
@@ -45,15 +46,23 @@ with sync_playwright() as p:
     assignment_id = m.group(1)
 
     values = {}
-    for i in range(1, 13):
-        code = f"D{i:02d}"
-        page.get_by_role("button", name=code, exact=True).click()
-        page.wait_for_timeout(150)
-        text = page.inner_text("body")
-        val_match = re.search(rf"{code}\s*[·•\-]\s*USD\s*([0-9,]+)", text)
-        if not val_match:
-            raise RuntimeError(f"Value not found for {code}")
-        values[code] = int(val_match.group(1).replace(",", ""))
+    weeks = [
+        ("Week 1", [f"D{i:02d}" for i in range(1, 7)]),
+        ("Week 2", [f"D{i:02d}" for i in range(7, 13)]),
+    ]
+    for week_label, codes in weeks:
+        select = page.locator("select")
+        if select.count() > 0:
+            select.select_option(label=week_label)
+            page.wait_for_timeout(150)
+        for code in codes:
+            page.get_by_role("button", name=code, exact=True).click()
+            page.wait_for_timeout(150)
+            text = page.inner_text("body")
+            val_match = re.search(rf"{code}\s*[·•\-]\s*USD\s*([0-9,]+)", text)
+            if not val_match:
+                raise RuntimeError(f"Value not found for {code}")
+            values[code] = int(val_match.group(1).replace(",", ""))
 
     browser.close()
 
